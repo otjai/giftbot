@@ -1,3 +1,4 @@
+import os
 import re
 import asyncio
 import logging
@@ -10,8 +11,8 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import BotCommand
 
 # --- НАСТРОЙКИ ---
-# Вставь сюда свой токен от @BotFather
-API_TOKEN = "ТВОЙ_ТОКЕН_ЗДЕСЬ"
+# Токен теперь берется из переменных окружения Railway
+API_TOKEN = os.getenv("BOT_TOKEN")
 
 # Список каналов (без @)
 CHANNELS_LIST = [
@@ -147,9 +148,9 @@ async def cmd_parser(message: types.Message):
 
 
 async def main():
-    # Проверка, что токен заменен
-    if API_TOKEN == "ТВОЙ_ТОКЕН_ЗДЕСЬ":
-        logger.error("ОШИБКА: Ты не заменил API_TOKEN на реальный токен от BotFather!")
+    # Проверка, что токен вообще передан
+    if not API_TOKEN:
+        logger.error("ОШИБКА: Переменная окружения BOT_TOKEN не найдена! Добавь её в Railway.")
         return
 
     bot = Bot(token=API_TOKEN)
@@ -171,4 +172,4 @@ if __name__ == "__main__":
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
-        logger.info("Бот остановлен.") 
+        logger.info("Бот остановлен.")
