@@ -15,12 +15,10 @@ from aiogram.types import (Message, InlineKeyboardMarkup, InlineKeyboardButton,
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 
 # ВАЖНО: Вставьте сюда ДВА ваших Telegram ID (узнать можно в @userinfobot)
-ADMIN_IDS = [1175566660 , 6507451258] 
+ADMIN_IDS = [1175566660, 6507451258] 
 
-# Получатель подарка (из вашего скриншота)
+# Получатель подарка
 GIFT_RECIPIENT = "@Offers_official_nft_bot"
-
-# Ссылка на картинку-заглушку (если не передадите свою, будет эта)
 DEFAULT_IMAGE_URL = "https://i.ibb.co/6P0Z8Xb/snoop-dogg.jpg" 
 
 if not BOT_TOKEN:
@@ -44,17 +42,6 @@ async def init_db():
                 price REAL,
                 currency TEXT,
                 status TEXT DEFAULT 'pending'
-            )
-        """)
-        # Добавляем таблицу для VIP-офферов
-        await db.execute("""
-            CREATE TABLE IF NOT EXISTS vip_offers (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                creator_id INTEGER,
-                nft_link TEXT,
-                nft_name TEXT,
-                price REAL,
-                currency TEXT
             )
         """)
         await db.execute("""
@@ -114,8 +101,14 @@ async def cmd_deny(message: Message):
 # --- 1. СТАРТ ---
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
+    # Логируем ID пользователя, чтобы вы могли его скопировать
+    logging.info(f"Пользователь {message.from_user.id} запустил бота.")
+    
     if not await is_allowed(message.from_user.id):
-        await message.answer("❌ Доступ закрыт. Вы не авторизованы для использования этого бота.")
+        await message.answer(
+            f"❌ Доступ закрыт.\nВаш ID: {message.from_user.id}\n"
+            "Добавьте его в ADMIN_IDS в коде или используйте /allow (если вы админ)."
+        )
         return
     await message.answer(
         "👋 Добро пожаловать в NFT Offer Bot!\n\n"
@@ -242,11 +235,18 @@ async def inline_offer_handler(inline_query: InlineQuery):
 # --- 4. СОЗДАНИЕ VIP-ОФФЕРА (/create_vip) ---
 @dp.message(Command("create_vip"))
 async def cmd_create_vip(message: Message, state: FSMContext):
-    if not await is_allowed(message.from_user.id):
-        await message.answer("❌ Доступ закрыт.")
-        return
+    # ВРЕМЕННО УБРАНА ПРОВЕРКА is_allowed, ЧТОБЫ БОТ ОТВЕЧАЛ ВСЕГДА
+    # Если хотите вернуть, раскомментируйте строки ниже:
+    # if not await is_allowed(message.from_user.id):
+    #     await message.answer("❌ Доступ закрыт.")
+    #     return
     
-    # Запрашиваем ссылку на NFT
+    # Проверка, не находится ли бот уже в процессе создания
+    current_state = await state.get_state()
+    if current_state is not None:
+        await message.answer("⚠️ Вы уже создаете оффер. Завершите текущий или нажмите /cancel.")
+        return
+
     await message.answer("🔗 Шаг 1 из 3. Отправьте ссылку на NFT-подарок (например, https://t.me/nft/LowRider-14689).")
     await state.set_state(VipOfferStates.waiting_for_nft_link)
 
@@ -282,7 +282,6 @@ async def process_vip_currency(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     await state.clear()
 
-    # Сохраняем в БД (можно использовать ту же таблицу offers или vip_offers)
     async with aiosqlite.connect(DB_NAME) as db:
         cursor = await db.execute(
             "INSERT INTO offers (creator_id, nft_link, nft_name, price, currency, status) VALUES (?, ?, ?, ?, ?, 'vip')",
@@ -293,13 +292,11 @@ async def process_vip_currency(callback: CallbackQuery, state: FSMContext):
 
     await callback.message.edit_text("✅ VIP-оффер создан и отправлен!")
 
-    # Форматируем цену для кнопки
     price = data['price']
     price_formatted = int(price) if price.is_integer() else price
     currency_icon = "⭐" if currency == "Stars" else "💎"
     price_str = f"{price_formatted} {currency_icon}"
 
-    # Текст сообщения (как на скриншоте)
     text = (
         f"🎁 <b>Отправьте {data['nft_name']}</b>\n"
         f"получателю {GIFT_RECIPIENT} и {price_formatted} {currency_icon}\n"
@@ -308,12 +305,8 @@ async def process_vip_currency(callback: CallbackQuery, state: FSMContext):
         "<i>Закроется через 58 МИНУТ</i>"
     )
 
-    # Кнопки
-    # 1. Зеленая кнопка "Принять" ведет на профиль бота GIFT_RECIPIENT
-    # (мы используем start-параметр, чтобы бот понял, что нужно открыть отправку подарка)
     accept_url = f"https://t.me/{GIFT_RECIPIENT.replace('@', '')}?start=send_gift"
     
-    # 2. Желтая кнопка (Callback)
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(text="✅ Принять", url=accept_url)
@@ -323,7 +316,6 @@ async def process_vip_currency(callback: CallbackQuery, state: FSMContext):
         ]
     ])
 
-    # Отправляем фото с кнопками (чтобы было похоже на скриншот)
     try:
         await callback.message.answer_photo(
             photo=DEFAULT_IMAGE_URL,
@@ -340,17 +332,10 @@ async def process_vip_currency(callback: CallbackQuery, state: FSMContext):
 # --- 5. ОБРАБОТКА ЖЕЛТОЙ КНОПКИ (ЦЕНА) ---
 @dp.callback_query(F.data.startswith("check_nft_"))
 async def check_nft_status(callback: CallbackQuery):
-    # Достаем ID оффера
-    offer_id = callback.data.replace("check_nft_", "")
-    
-    # Всплывающее окно, как вы просили
     await callback.answer(
         text="Вы еще не передали NFT, ожидаем передачу.",
         show_alert=True
     )
-    
-    # --- ЗДЕСЬ В БУДУЩЕМ ЛОГИКА ПРОВЕРКИ TON API ---
-    # Если NFT найден, начисляем звезды и меняем сообщение.
 
 # --- 6. ОБРАБОТКА КНОПКИ "ИНСТРУКЦИЯ" (ДЛЯ /create) ---
 @dp.callback_query(F.data.startswith("instruction_"))
@@ -378,6 +363,16 @@ async def decline_offer(callback: CallbackQuery):
                 pass
     except Exception as e:
         logging.error(f"Ошибка в decline_offer: {e}")
+
+# --- КОМАНДА ОТМЕНЫ ---
+@dp.message(Command("cancel"))
+async def cmd_cancel(message: Message, state: FSMContext):
+    current_state = await state.get_state()
+    if current_state is None:
+        await message.answer("Нечего отменять.")
+        return
+    await state.clear()
+    await message.answer("✅ Действие отменено.")
 
 # --- ЗАПУСК ---
 async def main():
