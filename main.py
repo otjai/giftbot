@@ -2,16 +2,16 @@ import asyncio
 import logging
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, CallbackQuery
+from aiogram.types import InlineKeyboardButton, CallbackQuery
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
-# --- НАСТРОЙКИ ---
-BOT_TOKEN = "ВАШ_ТОКЕН_ЗДЕСЬ"  # Замените на токен от @BotFather
-BOT_USERNAME = "@Offers_official_nft_bot" # Замените на username вашего бота (без @)
-GIFT_RECIPIENT = "@Offers_official_nft_bot" # Получатель из скриншота
-GIFT_IMAGE_URL = "https://i.ibb.co/6P0Z8Xb/snoop-dogg.jpg" # Ссылка на картинку (замените на свою)
+# --- НАСТРОЙКИ (ЗАМЕНИТЕ ЭТИ СТРОКИ) ---
+BOT_TOKEN = "ВАШ_ТОКЕН_ЗДЕСЬ"       # Токен от @BotFather
+BOT_USERNAME = "your_bot_username"  # Юзернейм вашего бота (без @)
+GIFT_RECIPIENT = "@Gift_3330"       # Получатель подарка
+DEFAULT_IMAGE_URL = "https://i.ibb.co/6P0Z8Xb/snoop-dogg.jpg" # Ссылка на картинку по умолчанию
 
 # Инициализация
 logging.basicConfig(level=logging.INFO)
@@ -23,62 +23,80 @@ dp = Dispatcher()
 async def cmd_start(message: types.Message):
     await message.answer(
         f"Привет, {message.from_user.first_name}!\n\n"
-        "Используй команду /create_vip, чтобы создать VIP-оффер."
+        "Чтобы создать оффер, напиши:\n"
+        "<code>/create_vip Название NFT</code>\n\n"
+        "Пример:\n"
+        "<code>/create_vip Snoop Dogg #232482</code>"
     )
 
-# --- КОМАНДА /CREATE_VIP ---
+# --- КОМАНДА /CREATE_VIP (ДИНАМИЧЕСКОЕ СОЗДАНИЕ ОФФЕРА) ---
 @dp.message(Command("create_vip"))
 async def cmd_create_vip(message: types.Message):
+    # Получаем аргументы после команды (название NFT)
+    command_args = message.text.split(maxsplit=1)
+    
+    if len(command_args) < 2:
+        await message.answer(
+            "⚠️ <b>Ошибка!</b>\n"
+            "Вы не указали название NFT.\n\n"
+            "Правильный формат:\n"
+            "<code>/create_vip Название NFT</code>\n\n"
+            "Пример:\n"
+            "<code>/create_vip Snoop Dogg #232482</code>"
+        )
+        return
+
+    nft_name = command_args[1] # Например: "Snoop Dogg #232482"
+
     # Создаем инлайн-клавиатуру
     builder = InlineKeyboardBuilder()
     
-    # 1. Зеленая кнопка (Ссылка на бота для отправки подарка)
-    # Обычно ссылка ведет на бота, где открывается меню отправки подарка
-    accept_url = f"https://t.me/{BOT_USERNAME}?start=send_gift"
-    builder.row(InlineKeyboardButton(text="🤝 Передать", url=accept_url))
+    # 1. Верхняя кнопка "Передать"
+    share_url = f"https://t.me/{BOT_USERNAME}?start=send_gift"
+    builder.row(InlineKeyboardButton(text="↗ Передать", url=share_url))
     
-    # 2. Желтая кнопка (Callback для проверки)
-    # Примечание: В Telegram нельзя задать цвет кнопки напрямую. 
-    # Кнопки с ссылками (URL) автоматически становятся зелеными/синими,
-    # а кнопки с callback_data — стандартными. 
-    # На скриншоте, скорее всего, используется кастомный клиент или WebApp.
-    builder.row(InlineKeyboardButton(text="⭐ Забрать 700", callback_data="check_nft_gift"))
+    # 2. Нижняя кнопка "Забрать 700" (зеленая в клиенте Telegram)
+    # Мы передаем название NFT в callback_data, чтобы при нажатии знать, что проверять
+    # Внимание: callback_data имеет лимит 64 байта, поэтому передаем только ID или короткое название
+    builder.row(InlineKeyboardButton(text="⭐ Забрать 700", callback_data=f"check_nft_{nft_name[:40]}"))
 
-    # Текст сообщения (как на вашем скриншоте)
+    # Текст сообщения (динамический)
     text = (
-        "🎁 <b>Отправьте Snoop Dogg #232 482</b>\n"
+        f"🎁 <b>Отправьте {nft_name}</b>\n"
         f"получателю {GIFT_RECIPIENT} и 700 ⭐\n"
         "автоматически пополнятся на Ваш\n"
         "аккаунт.\n\n"
-        "Закроется через 58 МИНУТ"
+        "<i>Закроется через 58 МИНУТ</i>"
     )
 
     # Отправляем фото с текстом и кнопками
     try:
         await message.answer_photo(
-            photo=GIFT_IMAGE_URL,
+            photo=DEFAULT_IMAGE_URL, # Картинка остается стандартной (заглушка)
             caption=text,
             reply_markup=builder.as_markup()
         )
     except Exception as e:
-        # Если картинка не загрузилась, отправляем просто текст
         logging.error(f"Ошибка загрузки фото: {e}")
         await message.answer(text=text, reply_markup=builder.as_markup())
 
-# --- ОБРАБОТКА ЖЕЛТОЙ КНОПКИ (ПРОВЕРКА NFT) ---
-@dp.callback_query(F.data == "check_nft_gift")
+# --- ОБРАБОТКА НАЖАТИЯ НА КНОПКУ "ЗАБРАТЬ 700" ---
+# Ловим все callback'и, начинающиеся на "check_nft_"
+@dp.callback_query(F.data.startswith("check_nft_"))
 async def process_check_nft(callback: CallbackQuery):
-    # show_alert=True делает окно модальным (всплывающим), как вы просили
+    # Достаем название NFT из callback_data
+    nft_name = callback.data.replace("check_nft_", "")
+    
+    # Показываем всплывающее окно
     await callback.answer(
-        text="Вы еще не передали NFT, ожидаем передачу.",
+        text=f"Вы еще не передали {nft_name}, ожидаем передачу.",
         show_alert=True
     )
     
-    # --- ЗДЕСЬ В БУДУЩЕМ БУДЕТ ВАША ЛОГИКА ПРОВЕРКИ ---
-    # 1. Запрос к API (TON / Fragment), чтобы проверить, пришел ли NFT на кошелек.
-    # 2. Если NFT пришел: 
-    #    await callback.message.edit_text("Успех! 700 звезд зачислены.")
-    #    (и начислить баланс в БД)
+    # --- ЛОГИКА ПРОВЕРКИ NFT ---
+    # Здесь в будущем вы будете делать запрос к TON API:
+    # Проверять, перевел ли пользователь NFT с именем nft_name на кошелек GIFT_RECIPIENT.
+    # Если перевел - начислять звезды и менять текст сообщения.
 
 # --- ЗАПУСК БОТА ---
 async def main():
