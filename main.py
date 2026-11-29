@@ -1,4 +1,3 @@
-
 import asyncio
 import logging
 import os
@@ -13,11 +12,7 @@ from aiogram.types import (Message, InlineKeyboardMarkup, InlineKeyboardButton,
 
 # --- НАСТРОЙКИ ---
 BOT_TOKEN = os.getenv("BOT_TOKEN")
-
-# ВАЖНО: Вставьте сюда ДВА ваших Telegram ID (узнать можно в @userinfobot)
 ADMIN_IDS = [1175566660, 6507451258] 
-
-# Получатель подарка
 GIFT_RECIPIENT = "@Offers_official_nft_bot"
 DEFAULT_IMAGE_URL = "https://i.ibb.co/6P0Z8Xb/snoop-dogg.jpg" 
 
@@ -101,13 +96,12 @@ async def cmd_deny(message: Message):
 # --- 1. СТАРТ ---
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
-    # Логируем ID пользователя, чтобы вы могли его скопировать
     logging.info(f"Пользователь {message.from_user.id} запустил бота.")
     
     if not await is_allowed(message.from_user.id):
         await message.answer(
             f"❌ Доступ закрыт.\nВаш ID: {message.from_user.id}\n"
-            "Добавьте его в ADMIN_IDS в коде или используйте /allow (если вы админ)."
+            "Добавьте его в ADMIN_IDS в коде."
         )
         return
     await message.answer(
@@ -235,18 +229,15 @@ async def inline_offer_handler(inline_query: InlineQuery):
 # --- 4. СОЗДАНИЕ VIP-ОФФЕРА (/create_vip) ---
 @dp.message(Command("create_vip"))
 async def cmd_create_vip(message: Message, state: FSMContext):
-    # ВРЕМЕННО УБРАНА ПРОВЕРКА is_allowed, ЧТОБЫ БОТ ОТВЕЧАЛ ВСЕГДА
-    # Если хотите вернуть, раскомментируйте строки ниже:
-    # if not await is_allowed(message.from_user.id):
-    #     await message.answer("❌ Доступ закрыт.")
-    #     return
+    # УБРАНА ПРОВЕРКА ДОСТУПА И ПРОВЕРКА СОСТОЯНИЯ, ЧТОБЫ БОТ ВСЕГДА ОТВЕЧАЛ НА КОМАНДУ
+    # (Если хотите вернуть защиту от спама, раскомментируйте блок ниже)
     
-    # Проверка, не находится ли бот уже в процессе создания
-    current_state = await state.get_state()
-    if current_state is not None:
-        await message.answer("⚠️ Вы уже создаете оффер. Завершите текущий или нажмите /cancel.")
-        return
+    # current_state = await state.get_state()
+    # if current_state is not None:
+    #     await message.answer("⚠️ Вы уже создаете оффер. Завершите текущий или нажмите /cancel.")
+    #     return
 
+    await state.clear() # Принудительно очищаем старые состояния, чтобы не было залипаний
     await message.answer("🔗 Шаг 1 из 3. Отправьте ссылку на NFT-подарок (например, https://t.me/nft/LowRider-14689).")
     await state.set_state(VipOfferStates.waiting_for_nft_link)
 
