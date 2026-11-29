@@ -14,7 +14,7 @@ from aiogram.types import (Message, InlineKeyboardMarkup, InlineKeyboardButton,
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 
 # ВАЖНО: Вставьте сюда ДВА ваших Telegram ID (узнать можно в @userinfobot)
-ADMIN_IDS = [1175566660 , 6507451258] 
+ADMIN_IDS = [1175566660, 6507451258] 
 
 if not BOT_TOKEN:
     raise ValueError("Токен не найден! Добавьте переменную BOT_TOKEN в панели Railway.")
@@ -40,7 +40,7 @@ async def init_db():
                 is_bot_offer INTEGER DEFAULT 0
             )
         """)
-        # Автоматически добавляем колонку is_bot_offer, если база создана старой версией
+        # Автоматически добавляем колонку, если база была создана старой версией
         try:
             await db.execute("ALTER TABLE offers ADD COLUMN is_bot_offer INTEGER DEFAULT 0")
         except Exception:
@@ -309,7 +309,7 @@ async def inline_offer_handler(inline_query: InlineQuery):
 async def instruction_offer(callback: CallbackQuery):
     instructions = (
         "📖 ИНСТРУКЦИЯ:\n\n"
-        "1. Жмите «Принять», чтобы перейти в профиль.\n"
+        "1. Жмите «Принять», чтобы перейти в профиль (или следуйте инструкции в тексте).\n"
         "2. Нажмите «Три точки» -> «Отправить подарок», выберите NFT из оффера.\n"
         "3. После отправки вы получите Stars или Gram."
     )
@@ -348,7 +348,7 @@ async def decline_offer(callback: CallbackQuery):
 # --- ЗАПУСК ---
 async def main():
     await init_db()
-    # Очищаем зависшие обновления при старте
+    # Сбрасываем старые сообщения, чтобы избежать ошибки Conflict при рестарте
     await bot.delete_webhook(drop_pending_updates=True)
     print("Бот успешно запущен...")
     await dp.start_polling(bot)
