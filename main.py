@@ -9,8 +9,8 @@ from aiogram.enums import ParseMode
 
 # --- НАСТРОЙКИ ---
 BOT_TOKEN = "ВАШ_ТОКЕН_ЗДЕСЬ"  # Замените на токен от @BotFather
-BOT_USERNAME = "your_bot_username"  # Замените на username вашего бота (без @)
-GIFT_RECIPIENT = "@Gift_3330" # Получатель из скриншота
+BOT_USERNAME = "@Offers_official_nft_bot" # Замените на username вашего бота (без @)
+GIFT_RECIPIENT = "@Offers_official_nft_bot" # Получатель из скриншота
 GIFT_IMAGE_URL = "https://i.ibb.co/6P0Z8Xb/snoop-dogg.jpg" # Ссылка на картинку (замените на свою)
 
 # Инициализация
